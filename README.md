@@ -8,7 +8,7 @@ Automated data quality monitoring and NLP-based ticket classification — built 
 
 Data pipelines fail silently — a renamed column, a stalled load, a burst of missing values. This project builds a lightweight observability framework that catches these failures automatically (schema validation, completeness, freshness, category drift), scores pipeline trustworthiness on a composite 0-100 scale, and pairs it with an NLP model that automatically classifies incoming support tickets by category.
 
-Every check was validated against **known-bad data it was deliberately corrupted to detect** — not just written and assumed to work.
+The schema, null and freshness checks were validated against **data deliberately corrupted to trigger them** — not just written and assumed to work.
 
 ## Key Results
 
@@ -18,16 +18,16 @@ Every check was validated against **known-bad data it was deliberately corrupted
 | NLP baseline (TF-IDF + Logistic Regression) | 0.863 weighted F1 |
 | Pipelines validated in batch | **120** (mean trust score 76.9, 81/120 failing ≥1 check) |
 | Cross-environment validation | Re-run on a real **Databricks** cluster |
-| Quality checks | 4 (schema, nulls, freshness, drift) — validated against known-clean and known-corrupted fixtures |
+| Quality checks | Schema, nulls and freshness validated on clean and corrupted data and run on all 120 pipelines; drift check tried on one sample only |
 
 ![Dashboard](powerbi.png)
 
 ## Architecture
 
 - **Data source:** 47,837 IT service tickets (Kaggle), 8 categories, real class imbalance (3.7%–28.5%).
-- **Quality checks (Python):** schema validation, null-rate completeness, freshness, category drift — each validated against both clean and deliberately corrupted test fixtures, then scaled to a 120-pipeline batch validation.
+- **Quality checks (Python):** schema validation, null-rate completeness, freshness, category drift. The schema, null and freshness checks were validated against both clean and deliberately corrupted test fixtures, then scaled to a 120-pipeline batch validation. The drift check was tried on one sample and hasn't been tested on real drift.
 - **NLP classification:** a TF-IDF + Logistic Regression baseline, then a fine-tuned DistilBERT transformer, benchmarked against each other with and without class-weighting.
-- **Governance:** a lineage log tracking dataset transformations (raw → cleaned → classified) and a composite trust score combining all four quality checks.
+- **Governance:** a lineage log tracking dataset transformations (raw → cleaned → classified) and a composite trust score combining the schema, null and freshness checks.
 - **Cross-environment validation:** the full 120-pipeline batch validation was independently re-run on Databricks Community Edition.
 - **Presentation:** a Power BI report built on the 120-pipeline results — KPI cards, trust-score distribution, failure-by-check-type breakdown, detail table.
 
@@ -43,7 +43,7 @@ Then the same technique was tested on a fine-tuned DistilBERT model — and it m
 
 ### 2. A cross-environment discrepancy, diagnosed instead of dismissed
 
-Re-running the identical 120-pipeline validation on a Databricks cluster produced a real discrepancy: 55 schema failures instead of the original 35, even with identical column names, column order, dtypes, and row counts confirmed. Rather than write it off as "just a different environment," each structural factor was checked and ruled out in sequence — landing on a **NumPy version difference** (2.2.6 locally vs. 2.1.3 on Databricks) as the actual cause: seeded random generators aren't guaranteed to produce an identical output sequence across library versions, even given the same seed.
+Re-running the 120-pipeline validation on Databricks gave 55 schema failures instead of the original 35. I first suspected a NumPy version difference, but re-running the check on several versions gave identical results. The real cause was the input data: the local sample had an extra `load_timestamp` column, so some of the simulated column drops and renames hit that column instead of a required one. With the same columns, both setups give the same result.
 
 ## Reproducing the Dataset
 
@@ -55,4 +55,4 @@ This project uses the [IT Service Ticket Classification Dataset](https://www.kag
 
 ## Notes on Methodology
 
-Every quantitative claim in this project was validated against ground truth or a known baseline before being reported — the corrupted test fixtures have known, deliberately-injected defects; the anomaly-equivalent trust scores were checked against expected penalty math; the transformer's best checkpoint was selected by validation loss specifically to avoid reporting an overfit epoch's inflated metric.
+Every quantitative claim in this project was validated against ground truth or a known baseline before being reported — the corrupted test fixtures have known, deliberately-injected defects; the anomaly-equivalent trust scores were checked against expected penalty math; the transformer's best checkpoint was selected by validation loss specifically to avoid reporting an overfit epoch's inflated metric. That checkpoint was chosen using the same test set the F1 is reported on, so 0.876 may be slightly high.
