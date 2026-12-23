@@ -35,7 +35,7 @@ def check_nulls(df, threshold=0.02):
     is appropriate for single-record validation; batch-scale validation
     against data with a known ~5% corruption rate should use a higher
     threshold (e.g. 0.06) explicitly, rather than changing this default
-    globally — see docs/build_guide.md, Phase 6, for why.
+    globally.
     """
     null_rates = df.isnull().mean()
     flagged = null_rates[null_rates > threshold]
